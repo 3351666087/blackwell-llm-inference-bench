@@ -29,7 +29,7 @@ Day-by-day record: [`LOG.md`](LOG.md).*
    `trtllm-serve` defaults only batch sizes 1–32, 64 and 128 have CUDA graphs and padding is off, so at
    c=64 more than half of all steps run eagerly, and an eager FP8 step is host-bound (≈ 37 ms to issue
    ≈ 600 launches while the GPU works ≈ 13 ms). Turning padding on (exploratory) lifts FP8 throughput to
-   ≥ 2.2× its default peak (strict-valid runs only). Its FP8 prefill GEMM on sm_120 is only ≈ 3 % faster than its BF16 GEMM.
+   ≈ 2.2× (exploratory) its default peak (strict-valid runs only). Its FP8 prefill GEMM on sm_120 is only ≈ 3 % faster than its BF16 GEMM.
 4. **At high concurrency the frameworks differ much more than at c=1.** On 32B FP8 chat SGLang reaches
    3581 tok/s against vLLM 2629 and TensorRT-LLM 2646 (+36 %; my "within ±10 %" prediction P11 is refuted).
    At equal concurrency 256, SGLang's decode step is 19 % shorter (TPOT p50 74 vs 91 ms); Nsight Systems
@@ -231,7 +231,7 @@ doubles (33.9 → 65.4 ms) — the knee (`S(vllm-q8b-bf16, chat, *)`).
   requests (TTFT p50 0.69 s) and its TPOT doubles to 187 ms, so throughput falls slightly
   (2629 → 2602 tok/s); SGLang holds requests in its queue (TTFT p50 9.7 s, TPOT 97 ms) and still gains
   14 % (3149 → 3581). Neither point is useful under the pre-registered chat SLO (TTFT ≤ 1 s and
-  TPOT ≤ 50 ms): goodput peaks at c=128 (SGLang 1338, vLLM 1011 tok/s; SLO attainment 0.55 / 0.44) and
+  TPOT ≤ 50 ms): goodput peaks at c=64 (SGLang 1338, vLLM 1011 tok/s; SLO attainment 0.55 / 0.44) and
   is ≈ 0 at c=512 (SGLang 0, vLLM 10 tok/s) (`goodput_tok_s`, `slo_attainment` in the same rows).
   Peak throughput and goodput pick different operating points.
 * **TensorRT-LLM** tracks vLLM up to c=128 on 8B BF16 (c=128: 5002 vs 5388 tok/s), then its streaming
@@ -434,7 +434,7 @@ each step can be classified (`tools/nsys_trt_steps.py` → `results/nsys/analysi
   NVIDIA's own `trtllm-bench` uses). Chat c=64: TPOT 21.9 → 12.3 ms and throughput 2440 → 4095 tok/s (its
   one strict-valid repetition, `results/explore_trt_cudagraph/trtllm-q8b-fp8-padded/chat/c0064/rep1`);
   c=256: 5553 tok/s from two strict-valid repetitions (`results/explore_trt_cudagraph/summary/points.csv`),
-  i.e. ≥ 2.2× the default FP8 peak; GSM8K unchanged (0.924). The padded runs trip the burst check more often
+  i.e. ≈ 2.2× the default FP8 peak; GSM8K unchanged (0.924). The padded runs trip the burst check more often
   (7 of 12 strict-invalid, among them all of c=128); invalid runs are not quoted. Exploratory, not part of
   any pre-registered verdict.
   **Conclusion: the collapse is a default-configuration effect (graph coverage × host cost of eager FP8
@@ -547,7 +547,7 @@ results on every push (`.github/workflows/ci.yml`), CPU-only.
   carry-over (A2) and the failed attempts without chunked prefill (A6).
 * **TensorRT-LLM on sm_120 (task 4.3)** worked, but needed: `HWLOC_COMPONENTS=-gl` (OpenMPI's hwloc
   probed an X display and hung at import); retries for an intermittent segfault during start-up in
-  `nvmlSystemGetConfComputeSettings` (23 segfaulted starts across all TensorRT-LLM configs — most during
+  `nvmlSystemGetConfComputeSettings` (20 segfaulted starts across all TensorRT-LLM configs — most during
   the restart before every agent repetition (A2) — each followed by a successful retry;
   `results/*/trtllm-*/start_failures.jsonl`); A4, A6 and A9 above.
 
